@@ -16,6 +16,8 @@ export type Job = { id: string; kind: string; title: string; args: string[]; inp
                     system?: string; user?: string; most?: number };
 export type Done = { id: string; kind: string; title: string; ok: boolean; ms: number; at: string; error?: string; arete?: number };
 export type Thinker = (system: string, user: string, most: number) => Promise<string>;
+// a job in hand: what it is, the processes it runs, and how to stop it (C-627: a straining job is handed back)
+export type Running = { id: string; kind: string; title: string; pids: number[]; cpuCap?: number; t0: number; stop: AbortController; why?: string };
 
 // procmesh.ts's rule, kept: a job's arguments name files only as @in:<name> and @out:<name>
 const SAFE_ARG = (a: string) => !/^[/~]/.test(a) && !a.includes("../") && !a.includes("://") && !/^file:/i.test(a);
@@ -49,6 +51,14 @@ export class MeshWorker {
   builds: Limits | null = null;                // set while BUILDS is on and a container runtime answers (C-541)
   building = "";                               // what the build in hand is doing now
   onDone: (d: Done) => void = () => {};
+  running = new Map<string, Running>();
+  /** stop a job and give it back to the hub to run elsewhere (C-627); it is not this host's failure */
+  handBack(id: string, why: string): boolean {
+    const r = this.running.get(id);
+    if (!r || r.stop.signal.aborted) return false;
+    r.why = why; r.stop.abort(new Error(why));
+    return true;
+  }
   constructor(hub: () => string, key: () => string, id: () => string, name: () => string) {
     this.hub = hub; this.key = key; this.id = id; this.name = name;
   }
@@ -76,6 +86,10 @@ export class MeshWorker {
 
   async work(job: Job) {
     const t0 = Date.now(), dir = mkdtempSync(join(tmpdir(), "daemons-server-"));
+    const me: Running = { id: job.id, kind: job.kind, title: job.title, pids: [], t0, stop: new AbortController(),
+                          cpuCap: job.kind === "build" ? this.builds?.cpus : undefined };
+    const signal = me.stop.signal, within = (ms: number) => AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+    this.running.set(job.id, me);
     this.holds++;
     const end = (ok: boolean, error?: string) => {
       const d: Done = { id: job.id, kind: job.kind, title: job.title, ok, ms: Date.now() - t0, at: new Date().toISOString(), error };
@@ -84,7 +98,8 @@ export class MeshWorker {
     try {
       if (job.kind === "think") {                // a thought: the household's words in, the answer out, nothing kept
         if (!this.thinker) throw new Error("refused: this host is not thinking now");
-        const text = await this.thinker(String(job.system ?? ""), String(job.user ?? ""), Number(job.most) || 256);
+        const text = await Promise.race([this.thinker(String(job.system ?? ""), String(job.user ?? ""), Number(job.most) || 256),
+          new Promise<never>((_, no) => signal.addEventListener("abort", () => no(signal.reason), { once: true }))]);
         await this.post("/api/mesh/done", { id: job.id, node: this.id(), ok: true, text, ms: Date.now() - t0 });
         end(true);
         return;
@@ -92,35 +107,42 @@ export class MeshWorker {
       const files: Record<string, string> = {};
       if (job.kind === "build") {                // C-541: the Pi program, by its repository's own recipe, in a container
         if (!this.builds || !okBuild(job.args)) throw new Error("refused: not a build this host runs");
-        Object.assign(files, await runBuild(job.args, dir, this.builds, (s) => (this.building = s)));
+        Object.assign(files, await runBuild(job.args, dir, this.builds, (s) => (this.building = s), { signal, name: `daemons-build-${job.id}`,
+                                                                                                    pid: (p) => me.pids.push(p) }));
       } else {
       if (job.kind !== "ffmpeg" || !this.processing || !safeArgs(job.args) || !this.ffmpeg) throw new Error("refused: not a job this host runs");
       for (const name of Object.keys(job.inputs)) {
         const to = join(dir, `in-${name.replace(/[^A-Za-z0-9._-]/g, "_")}`);
-        const r = await fetch(`${this.hub()}/api/mesh/in/${job.id}/${encodeURIComponent(name)}`, { headers: this.auth(), signal: AbortSignal.timeout(600_000) });
+        const r = await fetch(`${this.hub()}/api/mesh/in/${job.id}/${encodeURIComponent(name)}`, { headers: this.auth(), signal: within(600_000) });
         if (!r.ok || !r.body) throw new Error(`its input ${name} did not come (${r.status})`);
         await pipeline(Readable.fromWeb(r.body as any), createWriteStream(to));
         files[`in:${name}`] = to;
       }
       for (const name of Object.keys(job.outputs)) files[`out:${name}`] = join(dir, `out-${name.replace(/[^A-Za-z0-9._-]/g, "_")}`);
       const w = wrap(this.ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", ...argvFor(job.args, files)], dir);   // C-546
-      await new Promise<void>((ok, fail) => execFile(w.cmd, w.args, { timeout: 3_600_000, cwd: dir },
-        (e, _o, err) => (e ? fail(new Error(String(err || e.message).slice(-200))) : ok())));
+      await new Promise<void>((ok, fail) => {
+        const c = execFile(w.cmd, w.args, { timeout: 3_600_000, cwd: dir, signal },
+                           (e, _o, err) => (e ? fail(new Error(String(err || e.message).slice(-200))) : ok()));
+        if (c.pid) me.pids.push(c.pid);
+      });
       }
       for (const name of Object.keys(job.outputs)) {
         const f = files[`out:${name}`];
         const r = await fetch(`${this.hub()}/api/mesh/out/${job.id}/${encodeURIComponent(name)}?node=${this.id()}`, {
           method: "PUT", headers: { ...this.auth(), "content-type": "application/octet-stream", "content-length": String(statSync(f).size) },
-          body: Readable.toWeb(createReadStream(f)) as any, duplex: "half", signal: AbortSignal.timeout(600_000) } as RequestInit);
+          body: Readable.toWeb(createReadStream(f)) as any, duplex: "half", signal: within(600_000) } as RequestInit);
         if (!r.ok) throw new Error(`the hub did not take its output ${name} (${r.status})`);
       }
       await this.post("/api/mesh/done", { id: job.id, node: this.id(), ok: true, ms: Date.now() - t0 });
       end(true);
     } catch (e) {
-      const msg = (e as Error).message.slice(0, 200);
-      await this.post("/api/mesh/done", { id: job.id, node: this.id(), ok: false, error: msg }).catch(() => {});
+      // handed back (C-627): the hub gives it to another node and does not count it against this one
+      const back = signal.aborted && !!me.why;
+      const msg = (back ? `handed back: ${me.why}` : (e as Error).message).slice(0, 200);
+      await this.post("/api/mesh/done", { id: job.id, node: this.id(), ok: false, error: msg, ...(back ? { handedBack: true } : {}) }).catch(() => {});
       end(false, msg);
     } finally {
+      this.running.delete(job.id);
       this.holds--; this.done = this.done.slice(0, 50); if (job.kind === "build") this.building = "";
       rmSync(dir, { recursive: true, force: true });
     }

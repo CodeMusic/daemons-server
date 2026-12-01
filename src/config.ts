@@ -4,6 +4,7 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, 
 import { cpus, homedir, hostname } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import type { Hours, Mode } from "./conditions.ts";
+import { LINES, type Lines } from "./share.ts";
 import { DiskStore, DOOR_PORT, type OfferKind } from "./hoardnode.ts";
 
 export type Work = { processing: boolean; builds: boolean; thinking: boolean; memory: boolean };
@@ -32,6 +33,8 @@ export type Config = {
   most: number;           // jobs at once (CPU cap: half the cores, at most)
   work: Work;
   hoard: Hoard;
+  share: Lines;           // C-627: the owner's lines -- take work under acceptBelow (again under resumeBelow), finish to
+                          // finishTo, hand the heaviest job back over strainAt; the mesh's own CPU share capped
   commons: false;         // THE COMMONS: not yet (SERVER.md 5)
 };
 
@@ -47,7 +50,7 @@ export const defaults = (): Config => ({
   mode: "idle-plugged", idleMin: 5, hours: { from: 1, to: 6 }, memRestPct: 20, batteryFloor: null, diskMinGb: 5,
   think: { url: "", model: "" },
   most: Math.max(1, Math.floor(cpus().length / 4)),
-  work: { processing: true, builds: false, thinking: false, memory: false }, hoard: noHoard(), commons: false,
+  work: { processing: true, builds: false, thinking: false, memory: false }, hoard: noHoard(), share: { ...LINES }, commons: false,
 });
 // one machine is one node: THE MESH's worker and THE HOARD's node say the same id
 export const idOf = (c: Config) => `server-${c.name.toLowerCase().replace(/[^a-z0-9._-]/g, "-")}`.slice(0, 40);
@@ -55,7 +58,8 @@ export const idOf = (c: Config) => `server-${c.name.toLowerCase().replace(/[^a-z
 /** a kept file as today's settings: one written before THE HOARD has no `hoard`, and is given its defaults */
 export function merged(raw: Record<string, unknown>): Config {
   const d = defaults(), h = raw.hoard && typeof raw.hoard === "object" ? raw.hoard : {};
-  return { ...d, ...raw, hoard: { ...d.hoard, ...h }, commons: false } as Config;
+  const sh = raw.share && typeof raw.share === "object" ? raw.share : {};
+  return { ...d, ...raw, hoard: { ...d.hoard, ...h }, share: { ...d.share, ...sh }, commons: false } as Config;
 }
 export function load(): Config {
   if (!existsSync(FILE)) return defaults();
@@ -94,7 +98,7 @@ function folderSaid(said: string): { dir: string } | { why: string } {
 // what the owner may change from the dashboard, checked; anything else is ignored. What was refused or changed on the
 // way in is said in `problems`, in words the page can show (C-575). `room` is roomAt, given so a test can state it.
 export function apply(c: Config, p: Record<string, unknown>, problems: string[] = [], room: (dir: string) => number = roomAt): Config {
-  const n = { ...c, hours: { ...c.hours }, work: { ...c.work }, think: { ...c.think }, hoard: { ...noHoard(), ...c.hoard } };
+  const n = { ...c, hours: { ...c.hours }, work: { ...c.work }, think: { ...c.think }, hoard: { ...noHoard(), ...c.hoard }, share: { ...LINES, ...c.share } };
   if (p.mode === "idle-plugged" || p.mode === "scheduled" || p.mode === "always") n.mode = p.mode;
   const int = (v: unknown, lo: number, hi: number) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : null; };
   const im = int(p.idleMin, 1, 120); if (im !== null && p.idleMin !== undefined) n.idleMin = im;
@@ -109,6 +113,20 @@ export function apply(c: Config, p: Record<string, unknown>, problems: string[] 
   const dm = int(p.diskMinGb, 1, 500); if (dm !== null && p.diskMinGb !== undefined) n.diskMinGb = dm;
   if (typeof p.thinkModel === "string") n.think.model = p.thinkModel.replace(/[^A-Za-z0-9._:\/@-]/g, "").slice(0, 120);
   if (typeof p.name === "string" && p.name.trim()) n.name = p.name.replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 40) || n.name;
+
+  // SHARING BY LOAD (C-627): the four lines stay in order (resume <= accept <= finish <= strain), each 5..95
+  const sl = n.share, line = (k: "acceptBelow" | "resumeBelow" | "finishTo" | "strainAt" | "meshCapPct") => {
+    const v = (p as Record<string, unknown>)[k];
+    if (v === undefined) return;
+    const x = int(v, 5, 95);
+    if (x === null) problems.push(`${k} is a percentage from 5 to 95`); else sl[k] = x;
+  };
+  for (const k of ["acceptBelow", "resumeBelow", "finishTo", "strainAt", "meshCapPct"] as const) line(k);
+  if (typeof p.keyboardYields === "boolean") sl.keyboardYields = p.keyboardYields;
+  if (!(sl.resumeBelow <= sl.acceptBelow && sl.acceptBelow <= sl.finishTo && sl.finishTo <= sl.strainAt)) {
+    problems.push("the lines go in order: take again <= take work <= finish <= hand back; they are as they were");
+    n.share = { ...LINES, ...c.share };
+  }
 
   // THE HOARD (C-575): the offer, its folder, its size, its kind, its WHEN, its door
   const h = n.hoard;

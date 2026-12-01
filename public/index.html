@@ -62,6 +62,7 @@
   <section class="wide">
     <h2>NOW</h2>
     <div class="now"><div class="dot" id="dot"></div><div><div class="big" id="state">…</div><div class="sub" id="why"></div></div></div>
+    <div class="sub" id="share" title="Sharing by load: the owner's own use, the mesh's work taken out, over a minute"></div>
     <div class="btns">
       <button data-pause="60">Pause an hour</button><button data-pause="720">Pause till tomorrow</button><button data-pause="0">Resume</button>
     </div>
@@ -236,6 +237,9 @@ function draw(v) {
   $("state").textContent = has ? `Working: ${v.mesh.holds} job${v.mesh.holds > 1 ? "s" : ""}` : working ? "Ready for work" : "Resting";
   $("why").textContent = v.verdict.why + (v.mesh.lastHeard ? ` · THE MESH heard it ${ago(v.mesh.lastHeard)}` : "") + (v.mesh.lastError ? ` · ${v.mesh.lastError}` : "");
   $("who").textContent = `${v.name} · node ${v.id}`;
+  const sh = v.share, L = sh.lines, parts = sh.now ? Object.entries(sh.now).filter(([, x]) => x !== null).map(([k, x]) => `${k} ${x}%`).join(" · ") : "";
+  $("share").textContent = sh.avg === null ? "Measuring its owner's use…"
+    : `Its owner's use: ${sh.avg}% over a minute (${parts}) · ${sh.words} · takes work under ${L.acceptBelow}%, finishes to ${L.finishTo}%, hands back over ${L.strainAt}% · the mesh's share now ${sh.mesh.cpu}% of ${L.meshCapPct}%`;
   $("ffmpeg").textContent = v.machine.ffmpeg ? "ffmpeg found" : "needs ffmpeg"; $("ffmpeg").className = "tag" + (v.machine.ffmpeg ? " ok" : "");
   if (!editing) {
     $("processing").checked = v.work.processing; $("thinking").checked = v.work.thinking; $("builds").checked = v.work.builds;

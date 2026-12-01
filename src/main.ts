@@ -13,6 +13,8 @@ import { sandboxKind } from "./sandbox.ts";
 import { findModels, measure, think, type Found } from "./think.ts";
 import { Ledger, RATES, payForProcessing } from "./arete.ts";
 import { canBuild, defaultLimits } from "./build.ts";
+import { battery, idleSeconds, memFreePct, hot } from "./conditions.ts";
+import { Window, band, cpuBusy, gpuBusy, memLevel, meshUse, most as mostOf, mostPart, ownerUse, processes, WORDS, type Band, type Use } from "./share.ts";
 
 const PORT = Number(process.env.DAEMONS_SERVER_PORT) || 4770;
 let cfg: Config = load();
@@ -61,13 +63,44 @@ async function lookForBuilder() {
 setInterval(() => void lookForBuilder(), 60_000);
 void lookForBuilder();
 
+// ---- SHARING BY LOAD (C-627): the owner's own use over a minute, its band, and the heaviest job handed back on strain ----
+const minute = new Window();
+let share: { now: Use | null; use: number | null; avg: number | null; part: string | null; band: Band; mesh: { cpu: number; mem: number } } =
+  { now: null, use: null, avg: null, part: null, band: "finish", mesh: { cpu: 0, mem: 0 } };
+let lastSample = 0, handedAt = 0;          // one job back at a time: the next only after 30 s, if still strained
+function measureShare() {
+  if (Date.now() - lastSample < 4000) return;              // ps and ioreg every few seconds, not every tick
+  lastSample = Date.now();
+  const ps = processes(), jobs = [...worker.running.values()];
+  const m = meshUse(ps, jobs.map((j) => ({ pids: j.pids, kind: j.kind, cpuCap: j.cpuCap })));
+  const cpuTotal = cpuBusy(), b = battery();
+  if (cpuTotal === null) return;                           // the first reading only starts the count
+  const now = ownerUse({ cpuTotal, cpuMesh: m.cpu, memFree: memFreePct(), memMesh: m.mem, memLevel: memLevel(), gpu: gpuBusy(), gpuMesh: m.gpu, hot: hot(),
+                         onPower: b.onPower, batteryPct: b.pct, batteryFloor: cfg.batteryFloor, idleSec: idleSeconds() }, cfg.share.keyboardYields);
+  const use = mostOf(now);
+  minute.add(use);
+  const avg = minute.avg() ?? use, was = share.band;
+  share = { now, use, avg, part: mostPart(now), band: band(avg, was === "accept", cfg.share), mesh: { cpu: m.cpu, mem: m.mem } };
+  if (share.band !== was) say(`sharing: ${share.band} (the owner's use ${avg}%, most of it ${share.part})`);
+  // strained: the job using most of the machine goes back to the hub now, to run elsewhere; then the minute starts again,
+  // so one job at a time goes, and the next only if the owner is still strained without it
+  if (share.band === "strain" && jobs.length && Date.now() - handedAt > 30_000) {
+    const ps2 = ps ?? [], cost = (j: typeof jobs[number]) => meshUse(ps2, [{ pids: j.pids, kind: j.kind, cpuCap: j.cpuCap }]).cpu;
+    const heaviest = jobs.filter((j) => !j.stop.signal.aborted).sort((a, b) => cost(b) - cost(a) || a.t0 - b.t0)[0];
+    if (heaviest && worker.handBack(heaviest.id, `its owner's use reached ${avg}% (${share.part})`)) { say(`handed back ${heaviest.title}`); minute.clear(); handedAt = Date.now(); }
+  }
+}
+
 // ---- the WHEN loop: decide, and ask THE MESH for work only while allowed ----
 async function tick() {
+  try { measureShare(); } catch (e) { say(`sharing: could not measure (${(e as Error).message})`); }
   worker.processing = cfg.work.processing;
   const r = read(Date.now() < pausedUntil);
   verdict = decide(cfg, r);
   if (!cfg.key) verdict = { work: false, why: "not paired with a household yet" };
   else if (!worker.caps().length) verdict = { work: false, why: "no kind of work is switched on" };
+  else if (verdict.work && share.band !== "accept") verdict = { work: false, why: `its owner's use is ${share.avg}% (${share.part}): ${WORDS[share.band]}` };
+  else if (verdict.work && share.mesh.cpu > cfg.share.meshCapPct) verdict = { work: false, why: `the mesh already uses ${share.mesh.cpu}% of it (its cap ${cfg.share.meshCapPct}%)` };
   if (!verdict.work || worker.holds >= cfg.most) return;
   try {
     const job = await worker.ask(loadAvg());
@@ -109,6 +142,7 @@ function state() {
     mode: cfg.mode, idleMin: cfg.idleMin, hours: cfg.hours, most: cfg.most, maxMost: Math.max(1, Math.floor(cpus().length / 2)),
     batteryFloor: cfg.batteryFloor, diskMinGb: cfg.diskMinGb, memRestPct: cfg.memRestPct,
     work: cfg.work, commons: cfg.commons, pausedUntil, sandbox: SANDBOX,
+    share: { ...share, words: WORDS[share.band], lines: cfg.share },
     build: { ...buildCheck, lending: !!worker.builds, now: worker.building },
     think: { ...cfg.think, found: models.map((f) => ({ server: f.server, models: f.models })), check: thinkCheck, lending: !!worker.thinker },
     machine: { cores: worker.cores, speed: worker.speed, power: power(), memGb: Math.round(totalmem() / 2 ** 30), ffmpeg: !!worker.ffmpeg, platform: process.platform },
