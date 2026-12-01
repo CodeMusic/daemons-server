@@ -26,7 +26,19 @@ Memory and THE COMMONS are drawn on the dashboard as *not yet*.
 
 ## Run it
 
-Node 22.18 or newer (it runs its TypeScript directly; there are no dependencies), and ffmpeg for processing.
+Three ways in (DRAFT; nothing is published yet, so each is built from this repository):
+
+- **A Mac app** that needs nothing else: `bin/package-mac.sh arm64` (or `x64` for an Intel Mac) makes
+  `dist/DAEMONS-Server-<version>-mac-<arch>.zip`. Unzip it, put **DAEMONS Server.app** in Applications and open it:
+  Node's own runtime is inside, it starts at login, the dashboard opens, and **Uninstall** is in its menu-bar menu.
+  It is signed ad hoc until a Developer ID exists, so the first time, open it with right-click, **Open**.
+- **Linux**: `bin/package-linux.sh arm64` (or `x64`, on Debian or Ubuntu, or in a container of one) makes a `.deb`
+  that carries Node too. Install it, then, as the person lending the computer, `daemons-server install` (a systemd
+  user service; `uninstall | restart | status | log`).
+- **From a checkout**, on any system with Node 22.18 or newer (it runs its TypeScript directly; there are no
+  dependencies) -- below.
+
+ffmpeg is needed for processing in every case.
 
 ```sh
 npm start          # the agent and the dashboard: http://127.0.0.1:4770/
