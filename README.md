@@ -51,7 +51,21 @@ while you offer storage, THE HOARD's door listens (below).
 | **Scheduled hours** | inside the hours you pick |
 | **Always, under caps** | any time, at the lowest priority |
 
-In every mode it rests when paused, or when memory is short. Its settings and key are kept, readable by you only, in
+In every mode it rests when paused, or when memory is short.
+
+**Sharing by load** (C-627, DRAFT): whatever the mode, it watches how much of the computer *you* are using, its own
+jobs taken out (their processes, a build's container, a thought's model server): the most loaded of CPU, memory
+pressure, GPU, heat, battery, and whether you are at the keyboard, averaged over a minute.
+
+| your use | it |
+|---|---|
+| under 30% | takes new work (after a busy spell, only once you are under 25%) |
+| 30-70% | finishes what it holds, takes nothing new |
+| 70-80% | takes nothing; what it holds may be moved |
+| over 80% | stops the job straining it most and hands it back to the hub, which gives it to another computer |
+
+The mesh's own share is capped at 50% of the CPU too. Every line is a setting (`acceptBelow`, `resumeBelow`,
+`finishTo`, `strainAt`, `meshCapPct`, `keyboardYields`); the dashboard's NOW says your use and what it is doing. Its settings and key are kept, readable by you only, in
 `~/Library/Application Support/daemons-server/` (Mac), `~/.config/daemons-server/` (Linux) or `%APPDATA%\daemons-server`
 (Windows).
 
