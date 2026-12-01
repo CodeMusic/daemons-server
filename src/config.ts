@@ -36,6 +36,7 @@ export type Config = {
   share: Lines;           // C-627: the owner's lines -- take work under acceptBelow (again under resumeBelow), finish to
                           // finishTo, hand the heaviest job back over strainAt; the mesh's own CPU share capped
   commons: false;         // THE COMMONS: not yet (SERVER.md 5)
+  saves: { asked: boolean; backup: boolean };   // C-711: GAME SAVES -- the owner asked once, and keeps the hub's saves here
 };
 
 export const DIR = process.env.DAEMONS_SERVER_DIR ||
@@ -51,6 +52,7 @@ export const defaults = (): Config => ({
   think: { url: "", model: "" },
   most: Math.max(1, Math.floor(cpus().length / 4)),
   work: { processing: true, builds: false, thinking: false, memory: false }, hoard: noHoard(), share: { ...LINES }, commons: false,
+  saves: { asked: false, backup: false },
 });
 // one machine is one node: THE MESH's worker and THE HOARD's node say the same id
 export const idOf = (c: Config) => `server-${c.name.toLowerCase().replace(/[^a-z0-9._-]/g, "-")}`.slice(0, 40);
@@ -59,7 +61,8 @@ export const idOf = (c: Config) => `server-${c.name.toLowerCase().replace(/[^a-z
 export function merged(raw: Record<string, unknown>): Config {
   const d = defaults(), h = raw.hoard && typeof raw.hoard === "object" ? raw.hoard : {};
   const sh = raw.share && typeof raw.share === "object" ? raw.share : {};
-  return { ...d, ...raw, hoard: { ...d.hoard, ...h }, share: { ...d.share, ...sh }, commons: false } as Config;
+  const sv = raw.saves && typeof raw.saves === "object" ? raw.saves : {};
+  return { ...d, ...raw, hoard: { ...d.hoard, ...h }, share: { ...d.share, ...sh }, saves: { ...d.saves, ...sv }, commons: false } as Config;
 }
 export function load(): Config {
   if (!existsSync(FILE)) return defaults();
@@ -98,7 +101,7 @@ function folderSaid(said: string): { dir: string } | { why: string } {
 // what the owner may change from the dashboard, checked; anything else is ignored. What was refused or changed on the
 // way in is said in `problems`, in words the page can show (C-575). `room` is roomAt, given so a test can state it.
 export function apply(c: Config, p: Record<string, unknown>, problems: string[] = [], room: (dir: string) => number = roomAt): Config {
-  const n = { ...c, hours: { ...c.hours }, work: { ...c.work }, think: { ...c.think }, hoard: { ...noHoard(), ...c.hoard }, share: { ...LINES, ...c.share } };
+  const n = { ...c, saves: { ...c.saves }, hours: { ...c.hours }, work: { ...c.work }, think: { ...c.think }, hoard: { ...noHoard(), ...c.hoard }, share: { ...LINES, ...c.share } };
   if (p.mode === "idle-plugged" || p.mode === "scheduled" || p.mode === "always") n.mode = p.mode;
   const int = (v: unknown, lo: number, hi: number) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : null; };
   const im = int(p.idleMin, 1, 120); if (im !== null && p.idleMin !== undefined) n.idleMin = im;
@@ -107,6 +110,7 @@ export function apply(c: Config, p: Record<string, unknown>, problems: string[] 
   const mm = int(p.most, 1, Math.max(1, Math.floor(cpus().length / 2))); if (mm !== null && p.most !== undefined) n.most = mm;
   if (typeof p.processing === "boolean") n.work.processing = p.processing;
   if (typeof p.thinking === "boolean") n.work.thinking = p.thinking;
+  if (typeof p.savesBackup === "boolean") n.saves = { asked: true, backup: p.savesBackup };   // C-711: the owner's answer
   if (typeof p.builds === "boolean") n.work.builds = p.builds;                // memory: not built yet
   if (p.batteryFloor === "never" || p.batteryFloor === null) n.batteryFloor = null;
   else if (p.batteryFloor !== undefined) { const b = int(p.batteryFloor, 10, 100); if (b !== null) n.batteryFloor = b; }

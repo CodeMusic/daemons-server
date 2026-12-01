@@ -168,6 +168,25 @@
   </section>
 
   <section class="wide">
+    <h2>GAME SAVES</h2>
+    <div id="savesAsk" style="display:none">
+      <div class="big" style="font-size:17px">Back up your saves on this computer?</div>
+      <p class="sub">The hub keeps every save that moved: a game saving, a SYNC, a daemon coming home. This computer would keep a copy of each, so your saves outlive the hub, and you could go back to one from here.</p>
+      <div class="btns"><button class="primary" id="savesYes">Yes, back them up</button><button id="savesNo">Not now</button></div>
+    </div>
+    <div id="savesBox">
+      <label class="sw"><span>Keep the household's saves here <small>a copy of every save in the hub's trail, checked by its SHA-1</small></span>
+        <span style="white-space:nowrap"><span class="tag" id="savesTag"></span> <input type="checkbox" id="savesOn"></span></label>
+      <div class="row"><span class="k">Kept here</span><span class="v" id="savesKept"></span></div>
+      <div class="btns"><button id="savesNow">Keep them now</button></div>
+      <div class="err" id="savesErr"></div>
+      <div class="lbl">THE TRAIL</div>
+      <div id="savesTrail"></div>
+    </div>
+    <p class="note">GO BACK makes that save the game's save again, on the hub, for every device that syncs; the going back is kept in the trail too, so it can be undone the same way. A save the hub has let go of can be GIVEN BACK from here.</p>
+  </section>
+
+  <section class="wide">
     <h2>WHAT IT DID</h2>
     <div id="done"></div>
   </section>
@@ -230,6 +249,35 @@ function drawHoard(h) {
     : `<p class="empty">Nothing has moved yet.</p>`;
 }
 
+// GAME SAVES (C-711): asked once, then the trail with GO BACK, a file, or GIVE BACK
+const MOVED = { game: "the game saved", sync: "a SYNC", link: "the link cable", kept: "kept by name", "set-aside": "set aside", back: "went back" };
+const esc = (t) => String(t ?? "").replace(/[<&"]/g, (c) => ({ "<": "&lt;", "&": "&amp;", '"': "&quot;" })[c]);
+function drawSaves(v) {
+  const sv = v.saves;
+  $("savesAsk").style.display = v.paired && !sv.asked ? "" : "none";
+  $("savesBox").style.display = v.paired && sv.asked ? "" : "none";
+  $("savesOn").checked = sv.backup;
+  $("savesTag").textContent = !sv.backup ? "off" : sv.busy ? "keeping" : sv.lastError ? "the hub did not answer" : "keeping them";
+  $("savesTag").className = "tag" + (sv.backup && !sv.lastError ? " ok" : "");
+  $("savesKept").textContent = `${sv.kept.files} save${sv.kept.files === 1 ? "" : "s"} · ${size(sv.kept.bytes)}${sv.lastSync ? ` · the hub read ${ago(sv.lastSync)}` : ""}`;
+  $("savesErr").textContent = sv.lastError;
+  const key = JSON.stringify(sv.trail.map((e) => [e.id, e.held, e.atHub]));
+  if ($("savesTrail").dataset.k === key) return;
+  $("savesTrail").dataset.k = key;
+  $("savesTrail").innerHTML = sv.trail.length
+    ? `<table><tr><th>When</th><th>Who</th><th>Play time</th><th>What moved it</th><th></th></tr>${sv.trail.map((e) => `<tr><td>${esc(new Date(e.at).toLocaleString())}</td><td>${esc(e.name)}</td><td>${esc(e.playTime)}</td><td>${esc(MOVED[e.kind] || e.kind)}${e.from ? ` · ${esc(e.from)}` : ""}</td><td style="white-space:nowrap">${e.atHub ? `<button data-back="${e.id}" data-who="${esc(e.name)} ${esc(e.playTime)}">Go back</button> ` : ""}${e.held ? `<a href="/api/saves/file/${e.id}/${esc(e.sha1)}"><button>Save file</button></a> ` : '<span class="tag">not here yet</span> '}${e.held && !e.atHub ? `<button data-give="${e.id}" data-sha="${esc(e.sha1)}">Give back</button>` : ""}</td></tr>`).join("")}</table>`
+    : `<p class="empty">No saves yet: the hub keeps one each time a save moves.</p>`;
+  for (const b of $("savesTrail").querySelectorAll("[data-back]")) b.onclick = () => {
+    if (!confirm(`Go back to ${b.dataset.who}? It becomes the game's save on the hub; the save now is kept in the trail.`)) return;
+    $("savesErr").textContent = "";
+    post("/api/saves/back", { id: Number(b.dataset.back) }).then(draw).catch((e) => ($("savesErr").textContent = e.message));
+  };
+  for (const b of $("savesTrail").querySelectorAll("[data-give]")) b.onclick = () => {
+    $("savesErr").textContent = "";
+    post("/api/saves/give", { id: Number(b.dataset.give), sha1: b.dataset.sha }).then(draw).catch((e) => ($("savesErr").textContent = e.message));
+  };
+}
+
 function draw(v) {
   s = v;
   const working = v.verdict.work, has = v.mesh.holds > 0;
@@ -280,6 +328,7 @@ function draw(v) {
     ? `<table><tr><th>When</th><th>Job</th><th>Took</th><th>ARETE</th><th></th></tr>${v.done.map((d) => `<tr><td>${new Date(d.at).toLocaleTimeString()}</td><td>${d.kind === "think" ? "a thought" : d.title.replace(/[<&]/g, "")}</td><td>${(d.ms / 1000).toFixed(1)} s</td><td>${d.arete ? "+" + d.arete : ""}</td><td>${d.ok ? '<span class="tag ok">done</span>' : `<span class="tag">failed</span> ${(d.error || "").replace(/[<&]/g, "")}`}</td></tr>`).join("")}</table>`
     : `<p class="empty">No jobs yet. THE MESH gives work to the node with the most potential free, so a quiet hour is normal.</p>`;
   drawHoard(v.hoard);
+  drawSaves(v);
 }
 const refresh = () => fetch("/api/state").then((r) => r.json()).then(draw).catch(() => { $("state").textContent = "The agent is not running"; });
 // what was refused, or changed on the way in, is said under THE HOARD's settings (the only ones that can be)
@@ -312,6 +361,10 @@ for (const id of ["hoardDir", "hoardGb", "hoardUp", "hoardPort"]) {
   $(id).onfocus = $(id).oninput = () => (hEdit = true); $(id).onblur = () => (hEdit = false);
   $(id).onchange = (e) => { hEdit = false; const v = e.target.value.trim(); settings({ [id]: id === "hoardDir" || v === "" ? v : Number(v) }); };
 }
+$("savesYes").onclick = () => settings({ savesBackup: true });
+$("savesNo").onclick = () => settings({ savesBackup: false });
+$("savesOn").onchange = (e) => settings({ savesBackup: e.target.checked });
+$("savesNow").onclick = () => post("/api/saves/sync").then(draw);
 $("hoardClose").onclick = () => post("/api/hoard/close").then(draw);
 for (const b of document.querySelectorAll("[data-pause]")) b.onclick = () => post("/api/pause", { minutes: Number(b.dataset.pause) }).then(draw);
 $("pair").onclick = () => { $("pairErr").textContent = ""; post("/api/pair", { hub: $("hub").value.trim(), code: $("code").value }).then(draw).catch((e) => ($("pairErr").textContent = e.message)); };

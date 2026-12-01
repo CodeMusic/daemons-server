@@ -4,6 +4,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { readFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
+import { join } from "node:path";
 import { decide, load as loadAvg, read, type Verdict } from "./conditions.ts";
 import { apply, idOf, load, save, DIR, type Config } from "./config.ts";
 import { Storage, places, type Place } from "./hoard.ts";
@@ -13,6 +14,7 @@ import { sandboxKind } from "./sandbox.ts";
 import { findModels, measure, think, type Found } from "./think.ts";
 import { Ledger, RATES, payForProcessing } from "./arete.ts";
 import { canBuild, defaultLimits } from "./build.ts";
+import { SaveKeeper, fileName } from "./saves.ts";
 import { battery, idleSeconds, memFreePct, hot } from "./conditions.ts";
 import { Window, band, cpuBusy, gpuBusy, memLevel, meshUse, most as mostOf, mostPart, ownerUse, processes, WORDS, type Band, type Use } from "./share.ts";
 
@@ -119,6 +121,12 @@ const soon = (p: Promise<unknown>, ms = 2000) => Promise.race([p, new Promise((o
 let offerable: { at: number; v: Place[] } = { at: 0, v: [] };
 const placesNow = () => (Date.now() - offerable.at > 10_000 ? (offerable = { at: Date.now(), v: places() }).v : offerable.v);
 
+// ---- GAME SAVES: the hub's trail of saves kept here too, once the owner said yes (C-711) ----
+const keeper = new SaveKeeper(join(DIR, "saves"), { url: () => cfg.hub.replace(/\/+$/, ""), key: () => cfg.key });
+const keepSaves = () => { if (cfg.key && cfg.saves.backup) void keeper.sync(); };
+setInterval(keepSaves, 5 * 60_000);
+keepSaves();
+
 // ---- ASK: one prompt to the household, the day's allowance first, then ARETE (C-544) ----
 async function ask(text: string) {
   if (!cfg.key) throw new Error("pair with a household first");
@@ -151,6 +159,8 @@ function state() {
     arete: { balance: ledger.balance(), earned: ledger.earned(), allowanceLeft: ledger.allowanceLeft(), allowance: RATES.allowancePerDay,
              recent: ledger.entries.slice(-8).reverse() },
     done: worker.done, dir: DIR,
+    saves: { ...cfg.saves, kept: keeper.usage(), lastSync: keeper.lastSync, lastError: keeper.lastError, busy: keeper.busy,
+             trail: keeper.list().slice(0, 60) },
   };
 }
 async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -175,6 +185,7 @@ const server = createServer(async (req, res) => {
       cfg = apply(cfg, await body(req), problems); save(cfg);
       if (was.work.thinking !== cfg.work.thinking || was.think.model !== cfg.think.model) await lookForModels();
       if (was.work.builds !== cfg.work.builds) await lookForBuilder();
+      if (!was.saves.backup && cfg.saves.backup) keepSaves();
       await soon(storage.sync());
       return send(200, { ...state(), problems });          // what was refused or changed on the way in, for the page to say
     }
@@ -186,6 +197,28 @@ const server = createServer(async (req, res) => {
     }
     // a leaving node's owner will not wait for its files to move: its door closes now, the leaving is over, and they stay in its folder
     if (req.method === "POST" && path === "/api/hoard/close") { if (!cfg.hoard.on) await soon(storage.stop(true)); return send(200, state()); }
+    // GAME SAVES (C-711): keep now, go back, give back, and one save as a file for this computer
+    if (req.method === "POST" && path === "/api/saves/sync") { await soon(keeper.sync(), 15_000); return send(200, state()); }
+    if (req.method === "POST" && path === "/api/saves/back") {
+      if (!cfg.key) throw new Error("pair with a household first");
+      const wrote = await keeper.back(Number((await body(req)).id));
+      return send(200, { ...state(), wrote });
+    }
+    if (req.method === "POST" && path === "/api/saves/give") {
+      if (!cfg.key) throw new Error("pair with a household first");
+      const b = await body(req), e = keeper.find(Number(b.id), String(b.sha1 ?? ""));
+      if (!e) throw new Error("no such save kept here");
+      await keeper.give(e.sha1, `given back from ${cfg.name}: ${e.name} ${e.playTime}`);
+      return send(200, state());
+    }
+    const file = req.method === "GET" ? /^\/api\/saves\/file\/(\d+)\/([0-9a-f]{40})$/.exec(path) : null;
+    if (file) {
+      const e = keeper.find(Number(file[1]), file[2]), bytes = e ? keeper.bytes(e.sha1) : null;
+      if (!e || !bytes) return send(404, { error: "that save is not kept on this computer" });
+      res.writeHead(200, { "content-type": "application/octet-stream", "content-length": bytes.length, "cache-control": "no-store",
+                           "content-disposition": `attachment; filename="${fileName(e)}"` });
+      return void res.end(Buffer.from(bytes));
+    }
     if (req.method === "POST" && path === "/api/ask") return send(200, await ask(String((await body(req)).text ?? "")));
     if (req.method === "POST" && path === "/api/pair") {
       const b = await body(req);
