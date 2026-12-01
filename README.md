@@ -103,6 +103,12 @@ readings for Linux and Windows are written and untried, as is the list of drives
 folder where a drive is mounted (`/mnt`, `/media`, `/run/media`) is neither offered nor used while its drive is away,
 so nothing meant for the drive lands on the system's own disk; that, too, is written and untried.
 
+## More
+
+The [wiki](https://github.com/CodeMusic/daemons-server/wiki) has a page for each part, beginning with
+[Offering storage](https://github.com/CodeMusic/daemons-server/wiki/Offering-storage); what the household does with
+THE HOARD is on the companion's [THE HOARD](https://github.com/CodeMusic/daemons-companion/wiki/The-HOARD).
+
 ## Licence
 
 MIT.
