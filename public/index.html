@@ -77,7 +77,8 @@
     <label class="sw"><span>Thinking <small id="thinkWhat">a model on this computer, lent to the household's talk</small></span>
       <span><span class="tag" id="thinkTag"></span> <input type="checkbox" id="thinking"></span></label>
     <div id="thinkPick" class="row" style="display:none"><span class="k">Model</span><select id="thinkModel"></select></div>
-    <label class="sw soon"><span>Memory <small>embeddings and the night's work</small></span><span class="tag">not yet</span></label>
+    <label class="sw"><span>Memory <small>the night's work, by the same model: a daemon's day remembered, its dream told</small></span>
+      <span><span class="tag" id="memTag"></span> <input type="checkbox" id="memory"></span></label>
   </section>
 
   <section>
@@ -290,7 +291,7 @@ function draw(v) {
     : `Its owner's use: ${sh.avg}% over a minute (${parts}) · ${sh.words} · takes work under ${L.acceptBelow}%, finishes to ${L.finishTo}%, hands back over ${L.strainAt}% · the mesh's share now ${sh.mesh.cpu}% of ${L.meshCapPct}%`;
   $("ffmpeg").textContent = v.machine.ffmpeg ? "ffmpeg found" : "needs ffmpeg"; $("ffmpeg").className = "tag" + (v.machine.ffmpeg ? " ok" : "");
   if (!editing) {
-    $("processing").checked = v.work.processing; $("thinking").checked = v.work.thinking; $("builds").checked = v.work.builds;
+    $("processing").checked = v.work.processing; $("thinking").checked = v.work.thinking; $("memory").checked = v.work.memory; $("builds").checked = v.work.builds;
     $("batteryFloor").value = v.batteryFloor === null ? "never" : String(v.batteryFloor); $("diskMinGb").value = v.diskMinGb;
     for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === v.mode;
     $("idleMin").value = v.idleMin; $("from").value = v.hours.from; $("to").value = v.hours.to;
@@ -302,7 +303,8 @@ function draw(v) {
   $("thinkTag").className = "tag" + (t.lending ? " ok" : "");
   $("thinkWhat").textContent = t.found.length ? `${t.found.map((f) => f.server).join(", ")} on this computer${chk && chk.model === t.model ? ` · answered in ${(chk.ms / 1000).toFixed(1)} s` : ""}`
                                                : "start Ollama, LM Studio or an MLX server, and it is found within a minute";
-  $("thinking").disabled = !t.found.length;
+  $("thinking").disabled = $("memory").disabled = !t.found.length;
+  $("memTag").textContent = !t.found.length ? "no model found" : t.night ? "lending" : ""; $("memTag").className = "tag" + (t.night ? " ok" : "");
   $("thinkPick").style.display = t.found.length ? "" : "none";
   const opts = t.found.flatMap((f) => f.models);
   if ($("thinkModel").dataset.k !== opts.join("|")) { $("thinkModel").innerHTML = opts.map((m) => `<option>${m.replace(/[<&]/g, "")}</option>`).join(""); $("thinkModel").dataset.k = opts.join("|"); }
@@ -336,6 +338,7 @@ const settings = (b) => post("/api/settings", b).then((v) => { $("hoardErr").tex
 $("processing").onchange = (e) => settings({ processing: e.target.checked });
 for (const r of document.querySelectorAll("input[name=mode]")) r.onchange = () => settings({ mode: r.value });
 $("thinking").onchange = (e) => settings({ thinking: e.target.checked });
+$("memory").onchange = (e) => settings({ memory: e.target.checked });
 $("builds").onchange = (e) => settings({ builds: e.target.checked });
 $("thinkModel").onchange = (e) => settings({ thinkModel: e.target.value });
 $("batteryFloor").onchange = (e) => settings({ batteryFloor: e.target.value === "never" ? "never" : Number(e.target.value) });
