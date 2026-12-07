@@ -13,9 +13,9 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 export type Job = { id: string; kind: string; title: string; args: string[]; inputs: Record<string, string>; outputs: Record<string, string>;
-                    system?: string; user?: string; most?: number };
+                    system?: string; user?: string; most?: number; ms?: number };
 export type Done = { id: string; kind: string; title: string; ok: boolean; ms: number; at: string; error?: string; arete?: number };
-export type Thinker = (system: string, user: string, most: number) => Promise<string>;
+export type Thinker = (system: string, user: string, most: number, ms?: number) => Promise<string>;
 // a job in hand: what it is, the processes it runs, and how to stop it (C-627: a straining job is handed back)
 export type Running = { id: string; kind: string; title: string; pids: number[]; cpuCap?: number; t0: number; stop: AbortController; why?: string };
 
@@ -47,6 +47,8 @@ export class MeshWorker {
   readonly ffmpeg = findFfmpeg();
   private hub: () => string; private key: () => string; private id: () => string; private name: () => string;
   thinker: Thinker | null = null;              // set while THINKING is on and a local model answers (C-542)
+  lends = { think: false, night: false };      // THINKING by day, MEMORY by night (C-543): either uses the thinker
+  reads = 0;                                   // how long a writing its model can be given, in characters
   processing = true;                           // PROCESSING's switch
   builds: Limits | null = null;                // set while BUILDS is on and a container runtime answers (C-541)
   building = "";                               // what the build in hand is doing now
@@ -63,7 +65,7 @@ export class MeshWorker {
     this.hub = hub; this.key = key; this.id = id; this.name = name;
   }
   caps(): string[] {
-    return [...(this.processing && this.ffmpeg ? ["ffmpeg"] : []), ...(this.thinker ? ["think"] : []), ...(this.builds ? ["build:pizero"] : [])];
+    return [...(this.processing && this.ffmpeg ? ["ffmpeg"] : []), ...(this.thinker && this.lends.think ? ["think"] : []), ...(this.thinker && this.lends.night ? ["night"] : []), ...(this.builds ? ["build:pizero"] : [])];
   }
 
   private auth() { return { authorization: `Bearer ${this.key()}` }; }
@@ -79,7 +81,7 @@ export class MeshWorker {
   // (asked only while it holds fewer than its most: the hub gives whatever it answers with)
   async ask(load: number): Promise<Job | null> {
     const r = await this.post("/api/mesh/take", { id: this.id(), name: this.name(), caps: this.caps(), cores: this.cores, speed: this.speed,
-                                                 load, holds: this.holds });
+                                                 load, holds: this.holds, ...(this.thinker && this.reads ? { reads: this.reads } : {}) });
     this.lastHeard = Date.now(); this.lastError = "";
     return r.job ?? null;
   }
@@ -98,7 +100,8 @@ export class MeshWorker {
     try {
       if (job.kind === "think") {                // a thought: the household's words in, the answer out, nothing kept
         if (!this.thinker) throw new Error("refused: this host is not thinking now");
-        const text = await Promise.race([this.thinker(String(job.system ?? ""), String(job.user ?? ""), Number(job.most) || 256),
+        const text = await Promise.race([this.thinker(String(job.system ?? ""), String(job.user ?? ""), Number(job.most) || 256,
+            Math.max(10_000, Math.min(600_000, Number(job.ms) || 120_000))),
           new Promise<never>((_, no) => signal.addEventListener("abort", () => no(signal.reason), { once: true }))]);
         await this.post("/api/mesh/done", { id: job.id, node: this.id(), ok: true, text, ms: Date.now() - t0 });
         end(true);

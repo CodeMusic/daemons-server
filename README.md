@@ -22,7 +22,9 @@ The design is the companion's [`docs/SERVER.md`](https://github.com/CodeMusic/da
   sets, as an EXTEND or a REPLICA, on a WHEN of its own (see *Offering storage* below).
 - **A menu-bar dot** (`mac/Tray.swift`): green working or ready, amber resting, grey not running; pause and resume.
 
-Memory and THE COMMONS are drawn on the dashboard as *not yet*.
+- **Memory**: the same model, lent for the night's work: a daemon's day remembered, its dream told. Off until switched on.
+
+THE COMMONS is drawn on the dashboard as *not yet*.
 
 ## Run it
 
