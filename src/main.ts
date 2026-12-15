@@ -11,7 +11,7 @@ import { Storage, places, type Place } from "./hoard.ts";
 import { FOLDER } from "./hoardnode.ts";
 import { MeshWorker, pair } from "./mesh.ts";
 import { sandboxKind } from "./sandbox.ts";
-import { findModels, measure, think, type Found } from "./think.ts";
+import { AWAY, findModels, measure, readsOf, think, type Found } from "./think.ts";
 import { Ledger, RATES, payForProcessing } from "./arete.ts";
 import { canBuild, defaultLimits } from "./build.ts";
 import { SaveKeeper, fileName } from "./saves.ts";
@@ -45,13 +45,16 @@ async function lookForModels() {
     const first = models[0];
     cfg = { ...cfg, think: first ? { url: first.url, model: first.models[0] } : { url: "", model: "" } };
   } else cfg = { ...cfg, think: { url: models.find((f) => f.models.includes(cfg.think.model))!.url, model: cfg.think.model } };
-  if (cfg.work.thinking && cfg.think.model && thinkCheck?.model !== cfg.think.model) {
+  const wanted = (cfg.work.thinking || cfg.work.memory) && !AWAY.test(cfg.think.model);
+  if (wanted && cfg.think.model && thinkCheck?.model !== cfg.think.model) {
     const m = await measure(cfg.think.url, cfg.think.model);
     thinkCheck = { model: cfg.think.model, ...m, at: Date.now() };
     say(`thinking: ${cfg.think.model} ${m.ok ? `answers in ${m.ms} ms` : `not offered (${m.error ?? `${m.ms} ms`})`}`);
   }
-  const lend = cfg.work.thinking && !!cfg.think.model && thinkCheck?.model === cfg.think.model && thinkCheck.ok;
-  worker.thinker = lend ? (system, user, most) => think(cfg.think.url, cfg.think.model, system, user, most) : null;
+  const lend = wanted && !!cfg.think.model && thinkCheck?.model === cfg.think.model && thinkCheck.ok;
+  worker.lends = { think: cfg.work.thinking, night: cfg.work.memory };                   // C-543
+  worker.reads = lend ? await readsOf(cfg.think.url, cfg.think.model) : 0;
+  worker.thinker = lend ? (system, user, most, ms) => think(cfg.think.url, cfg.think.model, system, user, most, ms) : null;
 }
 setInterval(() => void lookForModels(), 60_000);
 void lookForModels();
@@ -152,7 +155,7 @@ function state() {
     work: cfg.work, commons: cfg.commons, pausedUntil, sandbox: SANDBOX,
     share: { ...share, words: WORDS[share.band], lines: cfg.share },
     build: { ...buildCheck, lending: !!worker.builds, now: worker.building },
-    think: { ...cfg.think, found: models.map((f) => ({ server: f.server, models: f.models })), check: thinkCheck, lending: !!worker.thinker },
+    think: { ...cfg.think, found: models.map((f) => ({ server: f.server, models: f.models })), check: thinkCheck, lending: !!worker.thinker && worker.lends.think, night: !!worker.thinker && worker.lends.night },
     machine: { cores: worker.cores, speed: worker.speed, power: power(), memGb: Math.round(totalmem() / 2 ** 30), ffmpeg: !!worker.ffmpeg, platform: process.platform },
     mesh: { holds: worker.holds, lastHeard: worker.lastHeard, lastError: worker.lastError },
     hoard: { ...cfg.hoard, ...storage.state(), places: placesNow(), keepsTo: FOLDER },
@@ -183,7 +186,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && path === "/api/settings") {
       const was = cfg, problems: string[] = [];
       cfg = apply(cfg, await body(req), problems); save(cfg);
-      if (was.work.thinking !== cfg.work.thinking || was.think.model !== cfg.think.model) await lookForModels();
+      if (was.work.thinking !== cfg.work.thinking || was.work.memory !== cfg.work.memory || was.think.model !== cfg.think.model) await lookForModels();
       if (was.work.builds !== cfg.work.builds) await lookForBuilder();
       if (!was.saves.backup && cfg.saves.backup) keepSaves();
       await soon(storage.sync());

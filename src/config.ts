@@ -111,7 +111,8 @@ export function apply(c: Config, p: Record<string, unknown>, problems: string[] 
   if (typeof p.processing === "boolean") n.work.processing = p.processing;
   if (typeof p.thinking === "boolean") n.work.thinking = p.thinking;
   if (typeof p.savesBackup === "boolean") n.saves = { asked: true, backup: p.savesBackup };   // C-711: the owner's answer
-  if (typeof p.builds === "boolean") n.work.builds = p.builds;                // memory: not built yet
+  if (typeof p.builds === "boolean") n.work.builds = p.builds;
+  if (typeof p.memory === "boolean") n.work.memory = p.memory;                // C-543
   if (p.batteryFloor === "never" || p.batteryFloor === null) n.batteryFloor = null;
   else if (p.batteryFloor !== undefined) { const b = int(p.batteryFloor, 10, 100); if (b !== null) n.batteryFloor = b; }
   const dm = int(p.diskMinGb, 1, 500); if (dm !== null && p.diskMinGb !== undefined) n.diskMinGb = dm;
