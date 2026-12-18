@@ -3,7 +3,7 @@
 // keyboard, averaged over a minute. Then, by the owner's lines (DRAFT numbers, each a setting):
 //   under 30%   ACCEPT  -- ask THE MESH for new work (after a rest, only again under 25%: no flapping at the line)
 //   30-70%      FINISH  -- finish what it holds, take nothing new
-//   70-80%      HOLD    -- take nothing; what it holds others may take when it ends (no job checkpoints yet)
+//   70-80%      HOLD    -- take nothing; its heaviest job moves if the hub knows another node accepting work
 //   over 80%    STRAIN  -- the job straining it most is handed back to the hub at once, to run elsewhere
 // And the mesh's own share has a cap of its own: over it, nothing new either.
 // Every job today is retry-only (a build, an ffmpeg job, a thought): handed back, it starts again elsewhere. A job that
