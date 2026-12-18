@@ -72,7 +72,7 @@ void lookForBuilder();
 const minute = new Window();
 let share: { now: Use | null; use: number | null; avg: number | null; part: string | null; band: Band; mesh: { cpu: number; mem: number } } =
   { now: null, use: null, avg: null, part: null, band: "finish", mesh: { cpu: 0, mem: 0 } };
-let lastSample = 0, handedAt = 0;          // one job back at a time: the next only after 30 s, if still strained
+let lastSample = 0, handedAt = 0, offeredAt = 0;          // one job back at a time: the next only after 30 s, if still strained
 function measureShare() {
   if (Date.now() - lastSample < 4000) return;              // ps and ioreg every few seconds, not every tick
   lastSample = Date.now();
@@ -89,10 +89,19 @@ function measureShare() {
   if (share.band !== was) say(`sharing: ${share.band} (the owner's use ${avg}%, most of it ${share.part})`);
   // strained: the job using most of the machine goes back to the hub now, to run elsewhere; then the minute starts again,
   // so one job at a time goes, and the next only if the owner is still strained without it
-  if (share.band === "strain" && jobs.length && Date.now() - handedAt > 30_000) {
+  // busy (70-80%): its heaviest job goes only if the hub knows another node accepting work; else it is finished here
+  if ((share.band === "strain" || share.band === "hold") && jobs.length && Date.now() - handedAt > 30_000) {
     const ps2 = ps ?? [], cost = (j: typeof jobs[number]) => meshUse(ps2, [{ pids: j.pids, kind: j.kind, cpuCap: j.cpuCap }]).cpu;
     const heaviest = jobs.filter((j) => !j.stop.signal.aborted).sort((a, b) => cost(b) - cost(a) || a.t0 - b.t0)[0];
-    if (heaviest && worker.handBack(heaviest.id, `its owner's use reached ${avg}% (${share.part})`)) { say(`handed back ${heaviest.title}`); minute.clear(); handedAt = Date.now(); }
+    const why = `its owner's use reached ${avg}% (${share.part})`;
+    if (heaviest && share.band === "strain") {
+      if (worker.handBack(heaviest.id, why)) { say(`handed back ${heaviest.title}`); minute.clear(); handedAt = Date.now(); }
+    } else if (heaviest && heaviest.kind !== "think" && Date.now() - offeredAt > 30_000) {
+      offeredAt = Date.now();
+      void worker.offer(heaviest.id).then((elsewhere) => {
+        if (elsewhere && share.band === "hold" && worker.handBack(heaviest.id, why)) { say(`moved ${heaviest.title} to another node`); handedAt = Date.now(); }
+      });
+    }
   }
 }
 

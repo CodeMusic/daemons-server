@@ -75,7 +75,7 @@ pressure, GPU, heat, battery, and whether you are at the keyboard, averaged over
 |---|---|
 | under 30% | takes new work (after a busy spell, only once you are under 25%) |
 | 30-70% | finishes what it holds, takes nothing new |
-| 70-80% | takes nothing; what it holds may be moved |
+| 70-80% | takes nothing; its heaviest job moves to another computer that is taking work, if there is one and the job is not past half its expected time |
 | over 80% | stops the job straining it most and hands it back to the hub, which gives it to another computer |
 
 The mesh's own share is capped at 50% of the CPU too. Every line is a setting (`acceptBelow`, `resumeBelow`,
