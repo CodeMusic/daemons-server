@@ -1,6 +1,6 @@
 #!/bin/bash
 # C-547: DAEMONS Server on Linux, run at login as a systemd user service (DRAFT). Installed as /usr/bin/daemons-server
-# by the .deb (bin/package-linux.sh), or run from a checkout of the repository:
+# by the .deb or the .rpm (bin/package-linux.sh), or run from a checkout of the repository:
 #   daemons-server                 run the agent here, in the foreground (the dashboard at http://127.0.0.1:4770/)
 #   daemons-server install         start it now and at every login, as you (never as root)
 #   daemons-server uninstall       stop it and no longer start it (its settings and ARETE stay in ~/.config/daemons-server)
@@ -12,7 +12,7 @@ if [[ -x /opt/daemons-server/node && "$SELF" == /usr/bin/* ]]; then
   NODE=/opt/daemons-server/node; SERVER=/opt/daemons-server/server; PACKAGED=1
 else
   SERVER="$(cd "$(dirname "$SELF")/.." && pwd)"; NODE="$(command -v node || true)"; PACKAGED=0
-  [[ -n "$NODE" ]] || { echo "daemons-server: Node 22.18 or newer is needed (or install the .deb, which carries its own)" >&2; exit 2; }
+  [[ -n "$NODE" ]] || { echo "daemons-server: Node 22.18 or newer is needed (or install the .deb or .rpm, which carry their own)" >&2; exit 2; }
 fi
 UNIT=daemons-server.service
 USERUNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT"
