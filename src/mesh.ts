@@ -61,6 +61,10 @@ export class MeshWorker {
     r.why = why; r.stop.abort(new Error(why));
     return true;
   }
+  /** could another accepting node take this job over (C-627)? A hub that does not know the question means no */
+  async offer(id: string): Promise<boolean> {
+    try { return (await this.post("/api/mesh/offer", { id, node: this.id() })).elsewhere === true; } catch { return false; }
+  }
   constructor(hub: () => string, key: () => string, id: () => string, name: () => string) {
     this.hub = hub; this.key = key; this.id = id; this.name = name;
   }
