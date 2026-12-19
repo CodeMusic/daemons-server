@@ -6,8 +6,8 @@
 //   70-80%      HOLD    -- take nothing; its heaviest job moves if the hub knows another node accepting work
 //   over 80%    STRAIN  -- the job straining it most is handed back to the hub at once, to run elsewhere
 // And the mesh's own share has a cap of its own: over it, nothing new either.
-// Every job today is retry-only (a build, an ffmpeg job, a thought): handed back, it starts again elsewhere. A job that
-// can checkpoint (encoding, renders cut into pieces) would pause and resume instead -- not built yet.
+// A job handed back starts again elsewhere. The hub gives a long encode out as pieces, one job each, and keeps every
+// finished one, so handing a piece back loses only that piece.
 // The deciding is pure, tested without a machine; the measuring (below it) is per system, macOS and Linux first.
 import { execFileSync } from "node:child_process";
 import { cpus, totalmem } from "node:os";
