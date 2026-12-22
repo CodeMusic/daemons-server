@@ -78,6 +78,9 @@ pressure, GPU, heat, battery, and whether you are at the keyboard, averaged over
 | 70-80% | takes nothing; its heaviest job moves to another computer that is taking work, if there is one and the job is not past half its expected time |
 | over 80% | stops the job straining it most and hands it back to the hub, which gives it to another computer |
 
+A long encode (a night's MP3, a video) comes as pieces, one job each, and the hub keeps every finished piece: handing one
+back loses only that piece, and the rest is made elsewhere. Anything else handed back starts again.
+
 The mesh's own share is capped at 50% of the CPU too. Every line is a setting (`acceptBelow`, `resumeBelow`,
 `finishTo`, `strainAt`, `meshCapPct`, `keyboardYields`); the dashboard's NOW says your use and what it is doing. Its settings and key are kept, readable by you only, in
 `~/Library/Application Support/daemons-server/` (Mac), `~/.config/daemons-server/` (Linux) or `%APPDATA%\daemons-server`
