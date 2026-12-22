@@ -35,7 +35,8 @@ Three ways in (DRAFT; nothing is published yet, so each is built from this repos
   Node's own runtime is inside, it starts at login, the dashboard opens, and **Uninstall** is in its menu-bar menu.
   It is signed ad hoc until a Developer ID exists, so the first time, open it with right-click, **Open**.
 - **Linux**: `bin/package-linux.sh arm64` (or `x64`, on Debian or Ubuntu, or in a container of one) makes a `.deb`
-  that carries Node too. Install it, then, as the person lending the computer, `daemons-server install` (a systemd
+  that carries Node too; `bin/package-linux.sh arm64 dist rpm` makes an `.rpm` (on Fedora with `rpm-build`, or in a
+  container of it). Install it, then, as the person lending the computer, `daemons-server install` (a systemd
   user service; `uninstall | restart | status | log`).
 - **From a checkout**, on any system with Node 22.18 or newer (it runs its TypeScript directly; there are no
   dependencies) -- below.
