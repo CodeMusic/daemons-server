@@ -29,6 +29,7 @@ export type Config = {
   mode: Mode; idleMin: number; hours: Hours; memRestPct: number;
   batteryFloor: number | null;   // null: never on battery (C-540)
   diskMinGb: number;
+  meteredOk: boolean;     // works on a metered network too (C-557; SERVER.md 4: not, by default)
   think: { url: string; model: string };   // the local model lent as a thinker ("" until found, C-542)
   most: number;           // jobs at once (CPU cap: half the cores, at most)
   work: Work;
@@ -48,7 +49,7 @@ const FILE = join(DIR, "config.json");
 const noHoard = (): Hoard => ({ on: false, leaving: false, dir: "", gb: 10, kind: "extend", port: DOOR_PORT, wifiOnly: false, pluggedOnly: false, up: null });
 export const defaults = (): Config => ({
   name: hostname().replace(/\.local$/, "").slice(0, 40), hub: "http://daemons-hearth:4730", key: "",
-  mode: "idle-plugged", idleMin: 5, hours: { from: 1, to: 6 }, memRestPct: 20, batteryFloor: null, diskMinGb: 5,
+  mode: "idle-plugged", idleMin: 5, hours: { from: 1, to: 6 }, memRestPct: 20, batteryFloor: null, diskMinGb: 5, meteredOk: false,
   think: { url: "", model: "" },
   most: Math.max(1, Math.floor(cpus().length / 4)),
   work: { processing: true, builds: false, thinking: false, memory: false }, hoard: noHoard(), share: { ...LINES }, commons: false,
@@ -115,6 +116,7 @@ export function apply(c: Config, p: Record<string, unknown>, problems: string[] 
   if (typeof p.memory === "boolean") n.work.memory = p.memory;                // C-543
   if (p.batteryFloor === "never" || p.batteryFloor === null) n.batteryFloor = null;
   else if (p.batteryFloor !== undefined) { const b = int(p.batteryFloor, 10, 100); if (b !== null) n.batteryFloor = b; }
+  if (typeof p.meteredOk === "boolean") n.meteredOk = p.meteredOk;
   const dm = int(p.diskMinGb, 1, 500); if (dm !== null && p.diskMinGb !== undefined) n.diskMinGb = dm;
   if (typeof p.thinkModel === "string") n.think.model = p.thinkModel.replace(/[^A-Za-z0-9._:\/@-]/g, "").slice(0, 120);
   if (typeof p.name === "string" && p.name.trim()) n.name = p.name.replace(/[^A-Za-z0-9 ._-]/g, "").slice(0, 40) || n.name;

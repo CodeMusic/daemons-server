@@ -69,4 +69,6 @@ was.
 ## What is read on which computer
 
 Whether the computer is on Ethernet or Wi-Fi, and whether it is on power, are read on a Mac and tried there. The
-readings for Linux and Windows are written and untried, as is the list of drives to choose from on both.
+readings for Linux and Windows are written and untried, as is the list of drives to choose from on both. On a
+metered network (a phone's hotspot, a capped plan) the node rests unless its owner lets it work there: a Mac tells
+only a phone, Linux asks NetworkManager, Windows its connection cost (written, untried).

@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decide, inHours, type Readings, type Settings } from "../src/conditions.ts";
+import { decide, inHours, meteredFromMac, meteredFromNm, meteredFromWinCost, type Readings, type Settings } from "../src/conditions.ts";
+import { restsBy } from "../src/hoardnode.ts";
 import { apply, defaults } from "../src/config.ts";
 import { safeArgs } from "../src/mesh.ts";
 
-const S: Settings = { mode: "idle-plugged", idleMin: 5, hours: { from: 1, to: 6 }, memRestPct: 20, batteryFloor: null, diskMinGb: 5 };
-const R: Readings = { idleSec: 600, onPower: true, batteryPct: 80, memFreePct: 60, hot: false, diskFreeGb: 100, paused: false, hour: 14 };
+const S: Settings = { mode: "idle-plugged", idleMin: 5, hours: { from: 1, to: 6 }, memRestPct: 20, batteryFloor: null, diskMinGb: 5, meteredOk: false };
+const R: Readings = { idleSec: 600, onPower: true, batteryPct: 80, memFreePct: 60, hot: false, diskFreeGb: 100, metered: false, paused: false, hour: 14 };
 
 test("idle and plugged in: works only when both hold", () => {
   assert.equal(decide(S, R).work, true);
@@ -84,4 +85,34 @@ test("ARETE: a job pays once; asks spend the allowance, then ARETE", () => {
 test("a faster host is given more jobs, not paid more for the same one", () => {
   assert.equal(payForProcessing(60_000, 10), payForProcessing(30_000, 20));
   assert.equal(payForProcessing(100, 1), 1);
+});
+
+test("a metered network rests every mode, unless its owner said it may work there (C-557)", () => {
+  for (const mode of ["idle-plugged", "scheduled", "always"] as const) {
+    assert.equal(decide({ ...S, mode }, { ...R, hour: 3, metered: true }).work, false);
+    assert.equal(decide({ ...S, mode, meteredOk: true }, { ...R, hour: 3, metered: true }).work, true);
+  }
+  assert.equal(decide({ ...S, mode: "always" }, { ...R, metered: null }).work, true);   // cannot tell: taken as not metered
+});
+test("each system's word for metered", () => {
+  assert.equal(meteredFromNm("u 1\n"), true); assert.equal(meteredFromNm("u 3"), true);
+  assert.equal(meteredFromNm("u 2"), false); assert.equal(meteredFromNm("u 4"), false);
+  assert.equal(meteredFromNm("u 0"), null); assert.equal(meteredFromNm(null), null);
+  assert.equal(meteredFromNm("yes (guessed)\n"), true); assert.equal(meteredFromNm("no"), false); assert.equal(meteredFromNm("unknown"), null);
+  assert.equal(meteredFromWinCost("Unrestricted False False"), false);
+  assert.equal(meteredFromWinCost("Fixed False False"), true);
+  assert.equal(meteredFromWinCost("Variable False False"), true);
+  assert.equal(meteredFromWinCost("Unrestricted True False"), true);        // roaming
+  assert.equal(meteredFromWinCost("Unknown False False"), null);
+  assert.equal(meteredFromWinCost("none"), null); assert.equal(meteredFromWinCost(null), null);
+  assert.equal(meteredFromMac("Wi-Fi", "172.20.10.1"), true);               // iPhone's Personal Hotspot
+  assert.equal(meteredFromMac("iPhone USB", "192.168.2.1"), true);
+  assert.equal(meteredFromMac("Wi-Fi", "10.0.0.1"), false);
+});
+test("THE HOARD rests on a metered network too, a phone's hotspot over Wi-Fi among them", () => {
+  const when = { wifiOnly: true, pluggedOnly: false };
+  assert.equal(restsBy(when, "wifi", true, false), "");
+  assert.equal(restsBy(when, "wifi", true, true), "on a metered network");
+  assert.equal(restsBy({ ...when, meteredOk: true }, "wifi", true, true), "");
+  assert.equal(restsBy({ wifiOnly: false, pluggedOnly: false }, "wifi", true, null), "");
 });

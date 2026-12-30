@@ -160,7 +160,7 @@ function state() {
   return {
     name: cfg.name, id: idOf(cfg), hub: cfg.hub, paired: !!cfg.key, verdict, readings: r, caps: worker.caps(),
     mode: cfg.mode, idleMin: cfg.idleMin, hours: cfg.hours, most: cfg.most, maxMost: Math.max(1, Math.floor(cpus().length / 2)),
-    batteryFloor: cfg.batteryFloor, diskMinGb: cfg.diskMinGb, memRestPct: cfg.memRestPct,
+    batteryFloor: cfg.batteryFloor, diskMinGb: cfg.diskMinGb, memRestPct: cfg.memRestPct, meteredOk: cfg.meteredOk,
     work: cfg.work, commons: cfg.commons, pausedUntil, sandbox: SANDBOX,
     share: { ...share, words: WORDS[share.band], lines: cfg.share },
     build: { ...buildCheck, lending: !!worker.builds, now: worker.building },

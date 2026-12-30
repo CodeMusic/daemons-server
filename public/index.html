@@ -90,6 +90,7 @@
     </div>
     <div class="row" style="margin-top:8px"><span class="k">Jobs at once</span><span><input type="number" id="most" min="1"> <span class="sub" id="maxMost"></span></span></div>
     <div class="row"><span class="k">On battery</span><span><select id="batteryFloor"><option value="never">never</option><option value="80">above 80%</option><option value="50">above 50%</option><option value="30">above 30%</option></select></span></div>
+    <div class="row"><span class="k">On a metered network</span><span><select id="meteredOk"><option value="no">rests</option><option value="yes">works too</option></select> <small class="sub">a phone's hotspot, a capped plan (DRAFT)</small></span></div>
     <div class="row"><span class="k">Keeps free</span><span><input type="number" id="diskMinGb" min="1" max="500"> GB of disk</span></div>
     <div class="row"><span class="k">Rests below</span><span><span id="memRest"></span>% of memory free, or when hot</span></div>
     <div class="row"><span class="k">Each job runs in</span><span class="tag" id="sandbox"></span></div>
@@ -116,6 +117,7 @@
     <div class="row"><span class="k">Memory free</span><span id="mem"></span></div>
     <div class="row"><span class="k">Away for</span><span id="idle"></span></div>
     <div class="row"><span class="k">On power</span><span id="ac"></span></div>
+    <div class="row"><span class="k">Metered network</span><span id="metered"></span></div>
   </section>
 
   <section>
@@ -293,6 +295,7 @@ function draw(v) {
   if (!editing) {
     $("processing").checked = v.work.processing; $("thinking").checked = v.work.thinking; $("memory").checked = v.work.memory; $("builds").checked = v.work.builds;
     $("batteryFloor").value = v.batteryFloor === null ? "never" : String(v.batteryFloor); $("diskMinGb").value = v.diskMinGb;
+    $("meteredOk").value = v.meteredOk ? "yes" : "no";
     for (const r of document.querySelectorAll("input[name=mode]")) r.checked = r.value === v.mode;
     $("idleMin").value = v.idleMin; $("from").value = v.hours.from; $("to").value = v.hours.to;
     $("most").value = v.most; $("most").max = v.maxMost; $("maxMost").textContent = `of ${v.maxMost} at most`;
@@ -326,6 +329,7 @@ function draw(v) {
   $("cores").textContent = v.machine.cores; $("speed").textContent = v.machine.speed; $("power").textContent = v.machine.power;
   $("mem").textContent = v.readings.memFreePct == null ? "unknown" : `${v.readings.memFreePct}% of ${v.machine.memGb} GB`;
   $("idle").textContent = mins(v.readings.idleSec); $("ac").textContent = v.readings.onPower == null ? "unknown" : v.readings.onPower ? "yes" : "battery";
+  $("metered").textContent = v.readings.metered == null ? "cannot tell" : v.readings.metered ? "yes" : "no";
   $("done").innerHTML = v.done.length
     ? `<table><tr><th>When</th><th>Job</th><th>Took</th><th>ARETE</th><th></th></tr>${v.done.map((d) => `<tr><td>${new Date(d.at).toLocaleTimeString()}</td><td>${d.kind === "think" ? "a thought" : d.title.replace(/[<&]/g, "")}</td><td>${(d.ms / 1000).toFixed(1)} s</td><td>${d.arete ? "+" + d.arete : ""}</td><td>${d.ok ? '<span class="tag ok">done</span>' : `<span class="tag">failed</span> ${(d.error || "").replace(/[<&]/g, "")}`}</td></tr>`).join("")}</table>`
     : `<p class="empty">No jobs yet. THE MESH gives work to the node with the most potential free, so a quiet hour is normal.</p>`;
@@ -341,6 +345,7 @@ $("thinking").onchange = (e) => settings({ thinking: e.target.checked });
 $("memory").onchange = (e) => settings({ memory: e.target.checked });
 $("builds").onchange = (e) => settings({ builds: e.target.checked });
 $("thinkModel").onchange = (e) => settings({ thinkModel: e.target.value });
+$("meteredOk").onchange = (e) => settings({ meteredOk: e.target.value === "yes" });
 $("batteryFloor").onchange = (e) => settings({ batteryFloor: e.target.value === "never" ? "never" : Number(e.target.value) });
 const askNow = () => {
   const text = $("ask").value.trim(); if (!text) return;

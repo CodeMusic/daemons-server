@@ -13,7 +13,8 @@ The design is the companion's [`docs/SERVER.md`](https://github.com/CodeMusic/da
 - **Thinking**: a model already on the computer (Ollama, LM Studio, an MLX server, llama.cpp) is found, timed on one
   short prompt, and lent to the household's talk. The household's words are never kept here.
 - **WHEN**: idle and plugged in (default), scheduled hours, or always; in every mode it rests when paused, short of
-  memory or disk, hot, or on battery below the owner's floor.
+  memory or disk, hot, on battery below the owner's floor, or on a metered network (a phone's hotspot, a capped plan)
+  unless the owner lets it work there.
 - **ARETE and ASK**: each finished job pays ARETE (once, by its id); ASK puts one short question to the household's
   mind, from ten free asks a day and then ARETE.
 - **Builds**: with Docker on an arm64 machine, the Pi devices' program for a hub whose builds come from volunteers --
@@ -117,7 +118,12 @@ dashboard's THE HOARD card you choose a drive or a folder, the most you will sha
   from. Leave it empty if you do not know it.
 
 Whether the computer is on Ethernet or Wi-Fi, and whether it is on power, are read on a Mac and tried there. The
-readings for Linux and Windows are written and untried, as is the list of drives to choose from on both. On Linux a
+readings for Linux and Windows are written and untried, as is the list of drives to choose from on both. On a
+**metered network** the node rests, as THE MESH's work does, unless its owner said either may work there: a Mac
+knows only a phone (an iPhone's hotspot, a phone on a cable), since Low Data Mode is out of a command's reach; Linux
+asks NetworkManager (tried on a Debian hub: a wired link reads *not metered*); Windows asks its connection cost
+(written, untried). A network that cannot be told is taken as not metered. `node bin/probe.ts` prints every reading
+and tries the sandbox, to try a new system with. On Linux a
 folder where a drive is mounted (`/mnt`, `/media`, `/run/media`) is neither offered nor used while its drive is away,
 so nothing meant for the drive lands on the system's own disk; that, too, is written and untried.
 
