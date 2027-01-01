@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { battery, diskFreeGb, hot, idleSeconds, memFreePct, metered } from "../src/conditions.ts";
 import { linkKind, onPower } from "../src/hoardnode.ts";
 import { places } from "../src/hoard.ts";
-import { sandboxKind, wrap } from "../src/sandbox.ts";
+import { bwrapWhyNot, sandboxKind, wrap } from "../src/sandbox.ts";
 
 const readings = { platform: process.platform, idleSec: idleSeconds(), battery: battery(), memFreePct: memFreePct(), hot: hot(),
                    diskFreeGb: diskFreeGb(), metered: metered(), link: linkKind(), hoardOnPower: onPower(), places: places().map((p) => p.path) };
@@ -27,7 +27,7 @@ function trySandbox() {
   const r = { how: sandboxKind(), writesItsFolder: can("echo x > ./job.txt"), writesOutside: can(`echo x > ${outside}`),
               readsHome: can(`cat ${secret}`), reachesNetwork: can(process.platform === "darwin" ? net : `bash -c '${net}'`) };
   for (const p of [dir, secret, outside]) rmSync(p, { recursive: true, force: true });
-  return { ...r, holds: r.writesItsFolder && !r.writesOutside && !r.readsHome && !r.reachesNetwork };
+  return { ...r, ...(bwrapWhyNot ? { bwrapRefused: bwrapWhyNot } : {}), holds: r.writesItsFolder && !r.writesOutside && !r.readsHome && !r.reachesNetwork };
 }
 
 console.log(JSON.stringify({ readings, sandbox: trySandbox() }, null, 2));

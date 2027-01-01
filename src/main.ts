@@ -10,7 +10,7 @@ import { apply, idOf, load, save, DIR, type Config } from "./config.ts";
 import { Storage, places, type Place } from "./hoard.ts";
 import { FOLDER } from "./hoardnode.ts";
 import { MeshWorker, pair } from "./mesh.ts";
-import { sandboxKind } from "./sandbox.ts";
+import { bwrapWhyNot, sandboxKind } from "./sandbox.ts";
 import { AWAY, findModels, measure, readsOf, think, type Found } from "./think.ts";
 import { Ledger, RATES, payForProcessing } from "./arete.ts";
 import { canBuild, defaultLimits } from "./build.ts";
@@ -27,6 +27,7 @@ const worker = new MeshWorker(() => cfg.hub.replace(/\/+$/, ""), () => cfg.key, 
 const ledger = new Ledger(DIR);
 const power = () => Math.round(worker.cores * worker.speed * 10) / 10;
 const SANDBOX = sandboxKind();
+if (bwrapWhyNot) say(`bwrap is here but cannot start, so jobs run without it: ${bwrapWhyNot}`);
 
 // ARETE for each job finished (paid once by its id)
 worker.onDone = (d) => {
