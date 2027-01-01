@@ -1,6 +1,6 @@
 # Offering storage
 
-*DRAFT, every word.*
+*THE HOARD's words are settled (2026-12-31); this app's own name is still a DRAFT.*
 
 **THE HOARD** is a household's own storage, kept on its own machines: the storage twin of THE MESH. The hub offers some
 room, and so can any computer running DAEMONS Server. A file put in is kept on those machines, belongs to whoever put
