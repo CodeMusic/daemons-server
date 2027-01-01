@@ -127,7 +127,7 @@ export class Storage {
       hub: () => ran.hub, key: () => ran.key, dir: () => ran.dir, port: ran.port, host: this.o.host,
       id: () => idOf(now()), name: () => now().name,                      // the same node as THE MESH's worker: one machine
       kind: () => now().hoard.kind, bytes: () => Math.floor(now().hoard.gb * GB), up: () => now().hoard.up,
-      when: () => ({ wifiOnly: now().hoard.wifiOnly, pluggedOnly: now().hoard.pluggedOnly }),
+      when: () => ({ wifiOnly: now().hoard.wifiOnly, pluggedOnly: now().hoard.pluggedOnly, meteredOk: now().meteredOk }),
       rest: () => (this.o.paused?.() ? PAUSED : ""),                       // PAUSE rests storage too, whatever its WHEN
       link: this.o.link, log: this.o.log, fetch: this.o.fetch,
     });

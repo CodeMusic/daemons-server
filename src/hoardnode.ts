@@ -24,6 +24,7 @@ import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { metered as meteredNow } from "./conditions.ts";
 
 export const HASH = /^[0-9a-f]{64}$/;
 export const BEAT_MS = 5_000, HOARD_FRESH_MS = 20_000, TICKET_S = 6 * 3600, DOOR_PORT = 4772;
@@ -233,9 +234,10 @@ export function onPower(): boolean {
 }
 /** the owner's WHEN (C-601): at any time, only on Wi-Fi (or a cable: never a phone's data), and/or only while plugged in.
  *  "" when it may take part now, else why it rests */
-export type When = { wifiOnly: boolean; pluggedOnly: boolean };
-export function restsBy(when: When, link: LinkKind, power: boolean): string {
+export type When = { wifiOnly: boolean; pluggedOnly: boolean; meteredOk?: boolean };
+export function restsBy(when: When, link: LinkKind, power: boolean, metered: boolean | null = null): string {
   if (when.wifiOnly && link !== "wifi" && link !== "ethernet") return "not on Wi-Fi";
+  if (metered && !when.meteredOk) return "on a metered network";      // C-557: a phone's hotspot is Wi-Fi too
   if (when.pluggedOnly && !power) return "not plugged in";
   return "";
 }
@@ -255,6 +257,7 @@ export type NodeOptions = {
   dir: () => string; kind: () => OfferKind; bytes: () => number;
   port?: number; host?: string;
   up?: () => number | null;                 // its internet's upload, megabits a second, when its owner said
+  metered?: () => boolean | null;          // stated by a test; else read (C-557)
   link?: () => LinkKind | null;             // Ethernet or Wi-Fi as its owner said, when the reading is wrong (null: read it)
   when?: () => When;
   rest?: () => string;                      // one more reason to rest, said first (its owner paused it); "" for none
@@ -284,6 +287,7 @@ export class HoardNode {
   private beating = false;
   private probed = 0;
   private power = true;
+  private metered: boolean | null = null;
   constructor(o: NodeOptions) {
     this.o = o;
     this.store = new DiskStore(o.dir());
@@ -352,9 +356,9 @@ export class HoardNode {
     if (this.beating || !this.o.key() || !this.o.hub()) return;
     this.beating = true;
     try {
-      if (Date.now() - this.probed > 30_000) { this.link = this.o.link?.() ?? linkKind(); this.power = onPower(); this.probed = Date.now(); }
+      if (Date.now() - this.probed > 30_000) { this.link = this.o.link?.() ?? linkKind(); this.power = onPower(); this.metered = this.o.metered ? this.o.metered() : meteredNow(); this.probed = Date.now(); }
       else if (this.o.link?.()) this.link = this.o.link()!;
-      this.rests = this.o.rest?.() || restsBy(this.o.when?.() ?? { wifiOnly: false, pluggedOnly: false }, this.link, this.power);
+      this.rests = this.o.rest?.() || restsBy(this.o.when?.() ?? { wifiOnly: false, pluggedOnly: false }, this.link, this.power, this.metered);
       const list = this.store.list(), got = this.got.splice(0), gone = this.gone.splice(0);
       const beat: Beat = { id: this.o.id(), name: this.o.name(), offer: this.leaving ? null : { kind: this.o.kind(), bytes: Math.max(0, Math.floor(this.o.bytes())) },
         used: list.reduce((s, b) => s + b.size, 0), diskFree: this.store.diskFree(), doors: this.rests ? [] : this.doors(), link: this.link,
